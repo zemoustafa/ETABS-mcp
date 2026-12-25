@@ -16,6 +16,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from etabs_mcp.tools.section_mapper import map_floor_sections, write_mapping_report
+from etabs_mcp.com_ret import unpack_ret
 from etabs_mcp.etabs_connection import get_connection
 from etabs_mcp.helpers import (
     UNITS,
@@ -330,10 +331,14 @@ def _strip_closing_point(points: list[list[float]]) -> list[tuple[float, float]]
 
 
 def _extract_name_from_ret(ret: Any, fallback: str = "") -> str:
-    """Handle ETABS COM tuple return `(ret_code, name)` vs bare `ret_code`."""
-    if isinstance(ret, tuple):
-        return ret[1] if len(ret) > 1 else fallback
-    return fallback
+    """Return the created object's name from an ETABS ``AddByCoord`` result.
+
+    ETABS returns ByRef outputs first and the int return code last, so the name
+    is the last output: ``[name, code]`` for frames and
+    ``[xs, ys, zs, name, code]`` for areas.
+    """
+    outputs, _ = unpack_ret(ret)
+    return str(outputs[-1]) if outputs else fallback
 
 
 def _import_payload_to_etabs(
@@ -502,7 +507,7 @@ def _import_payload_to_etabs(
                 suggestion=f"Use one of: {', '.join(UNITS.keys())}.",
             )
         ret = sm.SetPresentUnits(unit_code)
-        check_ret(ret[0] if isinstance(ret, tuple) else ret, "SetPresentUnits")
+        check_ret(unpack_ret(ret)[1], "SetPresentUnits")
 
     created: dict[str, list[str]] = {"columns": [], "walls": [], "slabs": []}
 
@@ -512,7 +517,7 @@ def _import_payload_to_etabs(
             col["x"], col["y"], col["z_top"],
             "", col_section, "", csys,
         )
-        check_ret(ret[0] if isinstance(ret, tuple) else ret, "FrameObj.AddByCoord")
+        check_ret(unpack_ret(ret)[1], "FrameObj.AddByCoord")
         created["columns"].append(_extract_name_from_ret(ret))
 
     for wall, wall_section in zip(prepared_walls, assignments["wall_props"]):
@@ -522,7 +527,7 @@ def _import_payload_to_etabs(
         ys = to_com_array([y1, y2, y2, y1], "double")
         zs = to_com_array([z_bottom, z_bottom, z_top, z_top], "double")
         ret = sm.AreaObj.AddByCoord(4, xs, ys, zs, "", wall_section, "", csys)
-        check_ret(ret[0] if isinstance(ret, tuple) else ret, "AreaObj.AddByCoord")
+        check_ret(unpack_ret(ret)[1], "AreaObj.AddByCoord")
         created["walls"].append(_extract_name_from_ret(ret))
 
     for slab, slab_section in zip(prepared_slabs, assignments["slab_props"]):
@@ -532,7 +537,7 @@ def _import_payload_to_etabs(
         ys = to_com_array([p[1] for p in pts], "double")
         zs = to_com_array([slab["z"]] * n, "double")
         ret = sm.AreaObj.AddByCoord(n, xs, ys, zs, "", slab_section, "", csys)
-        check_ret(ret[0] if isinstance(ret, tuple) else ret, "AreaObj.AddByCoord")
+        check_ret(unpack_ret(ret)[1], "AreaObj.AddByCoord")
         created["slabs"].append(_extract_name_from_ret(ret))
 
     plan_summary["created"] = created
