@@ -19,6 +19,7 @@ from etabs_mcp.etabs_connection import get_connection
 from etabs_mcp.tools import (
     analysis,
     assignments,
+    cad_import,
     database_tables,
     design,
     generic_api,
@@ -95,6 +96,7 @@ design.register(mcp)
 database_tables.register(mcp)
 selection.register(mcp)
 generic_api.register(mcp)
+cad_import.register(mcp)
 
 
 def main() -> None:
